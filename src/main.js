@@ -1,28 +1,43 @@
 // Obsidian plugin: `nsd` code blocks -> Nassi–Shneiderman diagrams (Structorizer pseudocode in many languages, programming languages, .nsd files).
-const { Plugin, PluginSettingTab, Setting, Notice, Menu, parseYaml, normalizePath } = require('obsidian');
+const { Plugin, PluginSettingTab, Setting, Notice, Menu, MarkdownRenderChild, parseYaml, normalizePath } = require('obsidian');
 const core = require('./core');
 const KW = require('./keywords');
 const { profileNote } = require('./profile-template');
-
 const { toSvgElement } = require('./svg-dom');
 
 const DEFAULTS = { defaultSyntax: 'structorizer', fontSize: 14, arrows: true, profilesFolder: 'nsd-languages' };
+
+// One rendered nsd block. It stays registered while its note is shown, so the plugin can draw it
+// again when a language profile or a file= source changes (reading view and Live Preview alike).
+class NsdBlock extends MarkdownRenderChild {
+  constructor(plugin, el, src, ctx) { super(el); this.plugin = plugin; this.src = src; this.ctx = ctx; this.filePath = null; }
+  onload() { this.plugin.blocks.add(this); }
+  onunload() { this.plugin.blocks.delete(this); }
+  redraw() { return this.plugin.draw(this); }
+}
 
 class NsdPlugin extends Plugin {
   async onload() {
     this.settings = Object.assign({}, DEFAULTS, await this.loadData());
     this.profileReport = [];
+    this.blocks = new Set();
     this.canvas = document.createElement('canvas');
-    this.profilesReady = this.loadProfiles();
+    // Profiles are read from the vault once its index is ready; blocks wait for that.
+    this.profilesReady = new Promise((resolve) => this.app.workspace.onLayoutReady(() => {
+      this.loadProfiles().then(resolve, resolve);
+      const onChange = (file, oldPath) => {
+        if (this.isProfilePath(file.path) || (oldPath && this.isProfilePath(oldPath))) this.scheduleReload();
+        else this.redrawWhere(b => b.filePath === file.path || (oldPath && b.filePath === oldPath));
+      };
+      for (const ev of ['create', 'modify', 'delete']) this.registerEvent(this.app.vault.on(ev, (f) => onChange(f)));
+      this.registerEvent(this.app.vault.on('rename', (f, old) => onChange(f, old)));
+    }));
     this.addSettingTab(new NsdSettingTab(this.app, this));
     this.registerMarkdownCodeBlockProcessor('nsd', (src, el, ctx) => this.process(src, el, ctx));
     this.addCommand({ id: 'reload-language-profiles', name: 'Reload language profiles', callback: () => this.reloadProfiles(true) });
-    const onChange = (file, oldPath) => { if (this.isProfilePath(file.path) || (oldPath && this.isProfilePath(oldPath))) this.scheduleReload(); };
-    for (const ev of ['create', 'modify', 'delete']) this.registerEvent(this.app.vault.on(ev, (f) => onChange(f)));
-    this.registerEvent(this.app.vault.on('rename', (f, old) => onChange(f, old)));
   }
 
-  onunload() { core.setUserProfiles([]); }
+  onunload() { clearTimeout(this.reloadTimer); core.setUserProfiles([]); }
 
   folder() { return normalizePath((this.settings.profilesFolder || '').trim() || DEFAULTS.profilesFolder); }
 
@@ -31,22 +46,18 @@ class NsdPlugin extends Plugin {
     return path.startsWith(dir + '/') && /^template-.+\.md$/i.test(path.slice(dir.length + 1));
   }
 
-  // Read <folder>/template-*.md through the adapter (works before the vault index is ready).
+  // Read <folder>/template-*.md. Errors are shown in the settings tab, not in the console.
   async loadProfiles() {
     const report = [], list = [];
     try {
-      const dir = this.folder();
-      const ad = this.app.vault.adapter;
-      if (await ad.exists(dir)) {
-        const { files } = await ad.list(dir);
-        for (const path of files.sort()) {
-          if (!this.isProfilePath(path)) continue;
-          const r = core.profileFromNote(path, await ad.read(path), parseYaml);
-          if (!r) continue;
-          report.push({ path, code: r.code, name: r.profile ? r.profile.name : '', errors: r.errors });
-          if (r.profile) list.push(r);
-          if (r.errors.length) console.warn('[nsd] ' + path + ': ' + r.errors.join('; '));
-        }
+      const folder = this.app.vault.getAbstractFileByPath(this.folder());
+      const files = folder && folder.children ? folder.children.filter(f => f.extension === 'md' && this.isProfilePath(f.path)) : [];
+      files.sort((a, b) => a.path.localeCompare(b.path));
+      for (const f of files) {
+        const r = core.profileFromNote(f.path, await this.app.vault.cachedRead(f), parseYaml);
+        if (!r) continue;
+        report.push({ path: f.path, code: r.code, name: r.profile ? r.profile.name : '', errors: r.errors });
+        if (r.profile) list.push(r);
       }
     } catch (e) { console.error('[nsd] cannot read language profiles', e); report.push({ path: this.folder(), code: '', name: '', errors: [String(e && e.message || e)] }); }
     core.setUserProfiles(list);
@@ -61,27 +72,22 @@ class NsdPlugin extends Plugin {
   async reloadProfiles(notify) {
     this.profilesReady = this.loadProfiles();
     await this.profilesReady;
-    this.rerenderOpenNotes();
+    this.redrawWhere(() => true);
     if (notify) new Notice(`NSD: ${this.profileReport.filter(r => r.name).length} language profile(s) loaded`);
   }
 
-  rerenderOpenNotes() {
-    for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
-      const v = leaf.view;
-      if (v && v.previewMode && v.previewMode.rerender) v.previewMode.rerender(true);
-    }
-  }
+  redrawWhere(pred) { for (const b of Array.from(this.blocks)) if (pred(b)) b.redraw(); }
 
   // Copy the plugin's profiles (and English) into the profiles folder, to edit them there. Existing files are kept.
   async exportProfiles() {
-    const dir = this.folder(), ad = this.app.vault.adapter;
-    if (!(await ad.exists(dir))) await this.app.vault.createFolder(dir);
+    const dir = this.folder(), vault = this.app.vault;
+    if (!vault.getAbstractFileByPath(dir)) await vault.createFolder(dir);
     let n = 0;
     for (const { code, source } of core.languages()) {
       if (source === 'vault') continue;
-      const path = `${dir}/template-${code}.md`;
-      if (await ad.exists(path)) continue;
-      await this.app.vault.create(path, KW.bundledText(code) || profileNote(code)); n++;
+      const path = normalizePath(`${dir}/template-${code}.md`);
+      if (vault.getAbstractFileByPath(path)) continue;
+      await vault.create(path, KW.bundledText(code) || profileNote(code)); n++;
     }
     new Notice(`NSD: ${n} profile file(s) written to ${dir}`);
     await this.reloadProfiles(false);
@@ -98,14 +104,24 @@ class NsdPlugin extends Plugin {
   }
 
   async process(src, el, ctx) {
+    const block = new NsdBlock(this, el, src, ctx);
+    ctx.addChild(block);
+    await this.draw(block);
+  }
+
+  async draw(block) {
+    const { src, ctx } = block, el = block.containerEl;
+    el.empty();
     const box = el.createDiv({ cls: 'nsd-container' });
     try {
       await this.profilesReady;
       let { opts, body } = core.readOptions(src);
       let syntax = core.normSyntax(opts.syntax);
+      block.filePath = null;
       if (opts.file) {
         const f = this.app.metadataCache.getFirstLinkpathDest(opts.file.replace(/^\[\[|\]\]$/g, ''), ctx.sourcePath);
         if (!f) throw new core.NsdError(`file not found: ${opts.file}`);
+        block.filePath = f.path;
         body = await this.app.vault.cachedRead(f);
         syntax = syntax || core.syntaxFromPath(f.path);
       }

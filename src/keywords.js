@@ -91,7 +91,6 @@ const TABLES = new Map();
 function bundled() {
   if (!BUNDLED) {
     BUNDLED = Object.entries(BUNDLED_TEXT).map(([code, text]) => profileFromNote(`template-${code}.md`, text));
-    for (const b of BUNDLED) if (b.errors.length) console.warn(`[nsd] plugin profile ${b.code}: ${b.errors.join('; ')}`);
     rebuild();
   }
   return BUNDLED;

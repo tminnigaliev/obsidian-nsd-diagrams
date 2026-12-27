@@ -61,7 +61,7 @@ How to edit:
 - Put words like \`yes\`, \`no\`, \`on\`, \`off\` in quotes, or YAML reads them as true/false.
 - \`input\` and \`output\` are the words for INPUT and OUTPUT. \`label-…\` are the texts drawn in the IF and TRY boxes.
 - \`codes\` (optional): other names for \`syntax=\`, for example \`codes: ["pl", "polski"]\`.
-- After a change the plugin reloads the profile. A diagram that is already open is drawn again when you reopen the note.
+- After a change the plugin reloads the profile and draws the open diagrams again.
 
 | Key | Structorizer element | English words |
 |---|---|---|
