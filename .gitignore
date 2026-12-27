@@ -1,0 +1,7 @@
+# build output: attached to the GitHub release, not kept in git
+/main.js
+node_modules/
+test/out/
+*.log
+.DS_Store
+desktop.ini

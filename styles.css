@@ -1,0 +1,23 @@
+.nsd-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+  margin: 0.5em 0;
+}
+.nsd-container.nsd-column { flex-direction: column; }
+.nsd-diagram { max-width: 100%; overflow-x: auto; }
+.nsd-svg { color: var(--text-normal); display: block; }
+.nsd-svg .nsd-title { font-weight: 600; }
+.nsd-svg .nsd-label { font-size: 0.85em; opacity: 0.8; }
+.nsd-error {
+  color: var(--text-error);
+  font-family: var(--font-monospace);
+  font-size: 0.9em;
+  white-space: pre-wrap;
+  border-left: 3px solid var(--text-error);
+  padding: 4px 8px;
+}
+
+.nsd-profiles p { margin: 0.3em 0; }
+.nsd-profile-error { color: var(--text-error); font-size: 0.9em; margin-left: 1.5em; }
