@@ -1,9 +1,9 @@
 {
   "id": "nsd-diagrams",
-  "name": "NSD Diagrams (Nassi–Shneiderman)",
-  "version": "0.1.0",
+  "name": "NSD Diagrams (Nassi-Shneiderman)",
+  "version": "0.1.1",
   "minAppVersion": "1.0.0",
-  "description": "Draw Nassi–Shneiderman diagrams (structograms) from nsd code blocks: Structorizer pseudocode in several human languages, Python, C, C++, C#, Java, JavaScript, Go, Rust, Kotlin, Swift, Pascal, BASIC, Lua, Ruby, Octave and Structorizer .nsd files. Works offline.",
+  "description": "Draw Nassi-Shneiderman diagrams (structograms) from code blocks in Structorizer pseudocode, Python, C, C++, C#, Java, JavaScript, Go, Rust, Kotlin, Swift, Pascal, BASIC, Lua, Ruby or Octave. Works offline.",
   "author": "Timur Minnigaliev",
   "isDesktopOnly": false
 }
