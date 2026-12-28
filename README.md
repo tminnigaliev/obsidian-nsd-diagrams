@@ -1,4 +1,4 @@
-# NSD Diagrams for Obsidian
+# NSD Diagrams (Nassi-Shneiderman)
 
 An Obsidian plugin that draws Nassi–Shneiderman diagrams (structograms) from `nsd` code blocks. It works offline.
 
