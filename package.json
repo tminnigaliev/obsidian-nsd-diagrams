@@ -1,0 +1,17 @@
+{
+  "name": "obsidian-nsd-diagrams",
+  "version": "0.1.3",
+  "description": "Obsidian plugin: Nassi-Shneiderman diagrams from nsd code blocks.",
+  "private": true,
+  "license": "MIT",
+  "author": "Timur Minnigaliev",
+  "repository": "github:tminnigaliev/obsidian-nsd-diagrams",
+  "scripts": {
+    "build": "node tools/pack-profiles.js && esbuild src/main.js --bundle --format=cjs --platform=browser --target=es2020 --external:obsidian --outfile=main.js --log-level=warning",
+    "test": "node test/run.js test/out && node test/profiles.js && node test/security.js && node test/bundle-smoke.js && node test/svg-dom.js",
+    "docs": "node tools/gen-docs.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.0"
+  }
+}
